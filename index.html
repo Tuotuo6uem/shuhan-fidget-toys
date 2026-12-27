@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#d8cfc4">
+  <title>指尖解压魔方 · 莫兰迪轻体验版</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-top: #b8c4cc;
+      --bg-mid: #d7d2c8;
+      --bg-bot: #e6d7c3;
+      --pill-bg: rgba(246, 241, 234, 0.72);
+      --pill-border: rgba(255, 252, 247, 0.65);
+      --text-main: #594f47;
+      --text-sub: #82766b;
+      --accent: #c59b76;
+      --bar-bg: rgba(130, 118, 107, 0.16);
+      --bar-fill: linear-gradient(90deg, #9eb2a1, #d7b78a, #c89a97);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+      transition: background 0.8s ease;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 顶部进度与计数 */
+    .top-hud {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top, 18px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .progress-pill {
+      min-width: 196px;
+      padding: 9px 18px 10px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1.5px solid var(--pill-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 8px 28px rgba(89, 79, 71, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .progress-pill.pulse {
+      transform: scale(1.06);
+    }
+
+    .progress-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      letter-spacing: 0.4px;
+    }
+
+    .progress-header .total-tag {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-sub);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bar-bg);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--bar-fill);
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .face-caption {
+      font-size: 12.5px;
+      color: var(--text-main);
+      background: rgba(246, 241, 234, 0.56);
+      padding: 4px 13px;
+      border-radius: 999px;
+      letter-spacing: 0.6px;
+      opacity: 0.92;
+    }
+
+    /* 右上角工具小按钮：声音 & 震动 */
+    .corner-tools {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top, 18px));
+      right: 16px;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1.5px solid var(--pill-border);
+      background: var(--pill-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(89, 79, 71, 0.08);
+      transition: transform 0.16s ease, opacity 0.2s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.9);
+    }
+
+    .icon-btn.off {
+      opacity: 0.45;
+    }
+
+    /* 中下方轻提示 */
+    .hint-toast {
+      position: fixed;
+      bottom: calc(max(24px, env(safe-area-inset-bottom, 20px)) + 74px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-size: 12px;
+      color: var(--text-sub);
+      letter-spacing: 0.5px;
+      pointer-events: none;
+      white-space: nowrap;
+      opacity: 0.85;
+      transition: opacity 0.4s ease;
+    }
+
+    /* 底部 6 面快捷栏 + 莫兰迪主题切换 */
+    .bottom-dock {
+      position: fixed;
+      bottom: max(22px, env(safe-area-inset-bottom, 20px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1.5px solid var(--pill-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(89, 79, 71, 0.1);
+    }
+
+    .face-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      border: 1.5px solid transparent;
+      background: transparent;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      transition: all 0.2s ease;
+    }
+
+    .face-btn svg {
+      width: 22px;
+      height: 22px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .face-btn.active {
+      background: rgba(255, 252, 246, 0.85);
+      border-color: rgba(197, 155, 118, 0.55);
+      box-shadow: 0 3px 10px rgba(130, 118, 107, 0.14);
+      transform: translateY(-1px);
+    }
+
+    .dock-divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(130, 118, 107, 0.22);
+      margin: 0 2px;
+    }
+
+    .theme-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      cursor: pointer;
+      padding: 0;
+      background: conic-gradient(#9eb2a1 0 90deg, #98aebc 90deg 180deg, #cca09c 180deg 270deg, #d7b88c 270deg 360deg);
+      box-shadow: 0 2px 8px rgba(89, 79, 71, 0.15);
+      transition: transform 0.2s ease;
+    }
+
+    .theme-btn:active {
+      transform: scale(0.88) rotate(30deg);
+    }
+
+    /* 压力清零治愈浮标 */
+    .clear-banner {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.85);
+      z-index: 15;
+      pointer-events: none;
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: rgba(250, 245, 238, 0.9);
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      color: var(--text-main);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      box-shadow: 0 12px 36px rgba(120, 105, 90, 0.18);
+      opacity: 0;
+      transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .clear-banner.show {
+      opacity: 1;
+      transform: translate(-50%, -62%) scale(1);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div class="top-hud">
+    <div class="progress-pill" id="progressPill">
+      <div class="progress-header">
+        <span id="roundLabel">解压值 0 / 30</span>
+        <span class="total-tag" id="totalLabel">累计 0</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+    <div class="face-caption" id="faceCaption">机械按键 · 点击按压</div>
+  </div>
+
+  <div class="corner-tools">
+    <button class="icon-btn" id="soundBtn" title="开关音效" aria-label="开关音效">🔊</button>
+    <button class="icon-btn" id="vibeBtn" title="开关震动" aria-label="开关震动">📳</button>
+  </div>
+
+  <div class="hint-toast" id="hintToast">拖动空白处可 360° 旋转魔方</div>
+  <div class="clear-banner" id="clearBanner">✨ 压力已清空 · 心境轻盈</div>
+
+  <div class="bottom-dock" id="bottomDock">
+    <!-- 0: 机械按键 -->
+    <button class="face-btn active" data-face="0" title="机械按键">
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+        <circle cx="12" cy="5.8" r="2" />
+        <circle cx="12" cy="18.2" r="2" />
+        <circle cx="5.8" cy="12" r="2" />
+        <circle cx="18.2" cy="12" r="2" />
+      </svg>
+    </button>
+    <!-- 1: 跷跷板开关 -->
+    <button class="face-btn" data-face="1" title="跷跷板开关">
+      <svg viewBox="0 0 24 24">
+        <rect x="6" y="4.5" width="12" height="15" rx="3.5" />
+        <line x1="6.5" y1="12" x2="17.5" y2="12" />
+        <circle cx="12" cy="8.2" r="1.2" fill="currentColor" stroke="none" />
+      </svg>
+    </button>
+    <!-- 2: 阻尼波轮 -->
+    <button class="face-btn" data-face="2" title="阻尼波轮">
+      <svg viewBox="0 0 24 24">
+        <rect x="4.5" y="5.5" width="3.8" height="13" rx="1.8" />
+        <rect x="10.1" y="5.5" width="3.8" height="13" rx="1.8" />
+        <rect x="15.7" y="5.5" width="3.8" height="13" rx="1.8" />
+      </svg>
+    </button>
+    <!-- 3: 360°摇杆 -->
+    <button class="face-btn" data-face="3" title="360°摇杆">
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <circle cx="12" cy="12" r="3.6" fill="currentColor" fill-opacity="0.22" />
+      </svg>
+    </button>
+    <!-- 4: 刻度转盘 -->
+    <button class="face-btn" data-face="4" title="刻度转盘">
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <circle cx="15" cy="9" r="1.5" fill="currentColor" stroke="none" />
+        <line x1="12" y1="4" x2="12" y2="6" />
+        <line x1="12" y1="18" x2="12" y2="20" />
+        <line x1="4" y1="12" x2="6" y2="12" />
+        <line x1="18" y1="12" x2="20" y2="12" />
+      </svg>
+    </button>
+    <!-- 5: 呼吸气囊 -->
+    <button class="face-btn" data-face="5" title="呼吸气囊">
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="6.8" />
+        <circle cx="12" cy="12" r="3.2" stroke-dasharray="2 2" />
+      </svg>
+    </button>
+
+    <div class="dock-divider"></div>
+    <button class="theme-btn" id="themeBtn" title="切换莫兰迪主题" aria-label="切换莫兰迪主题"></button>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
